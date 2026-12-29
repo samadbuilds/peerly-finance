@@ -36,7 +36,12 @@ input,select,textarea{width:100%;padding:13px 14px;border-radius:11px;border:1px
     <div class="stat"><small>Account</small><strong style="font-size:18px">Active</strong></div>
     <div class="stat"><small>Payment status</small><strong style="font-size:16px">Not connected</strong></div>
   </div>
-  <div class="section nav"><button id="navMarket">Marketplace</button><button class="secondary" id="navCreate">New request</button><button class="secondary" id="navActivity">My activity</button></div>
+  <div class="section nav"><button id="navMarket">Marketplace</button><button class="secondary" id="navCreate">New request</button><button class="secondary" id="navActivity">My activity</button><button class="secondary" id="navAccount">Account details</button></div>
+  <section class="card section">
+    <div class="sectionhead"><h2>Choose your mode</h2><span class="pill" id="modePill">Borrower mode</span></div>
+    <div class="nav"><button id="borrowerMode">Borrower</button><button class="secondary" id="lenderMode">Lender</button></div>
+    <p class="muted" id="modeDescription">Borrower mode: create and manage your own loan requests.</p>
+  </section>
   <div class="two">
     <main>
       <section id="marketSection" class="card">
@@ -56,6 +61,15 @@ input,select,textarea{width:100%;padding:13px 14px;border-radius:11px;border:1px
         <div class="actions"><button id="submitRequest" style="width:100%">Publish request</button></div>
         <div id="requestMessage" class="toast"></div>
       </section>
+      <section id="accountSection" class="card section hidden">
+        <div class="sectionhead"><h2>Account details</h2><span class="pill">Profile</span></div>
+        <p class="muted">This section is a layout preview. Do not enter real banking information.</p>
+        <label>Account holder name</label><input id="demoAccountName" placeholder="Example: Demo User">
+        <label>Bank</label><select id="demoBank"><option value="">Choose a bank</option><option>Access Bank</option><option>First Bank</option><option>GTBank</option><option>UBA</option><option>Zenith Bank</option><option>Other</option></select>
+        <label>Account number</label><input id="demoAccountNumber" inputmode="numeric" maxlength="10" placeholder="0000000000">
+        <div class="actions"><button id="saveDemoAccount" class="secondary" style="width:100%">Save preview details</button></div>
+        <div id="accountMessage" class="toast"></div>
+      </section>
       <section class="card section">
         <div class="sectionhead"><h2>Payment setup</h2><span class="pill">Unavailable</span></div>
         <p class="muted">Bank account details and money transfers are not collected or processed in this version.</p>
@@ -69,7 +83,7 @@ input,select,textarea{width:100%;padding:13px 14px;border-radius:11px;border:1px
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyBTY5I9GGz1PByqcQG79CLzBObOtnbQXmY",authDomain:"p2p-finance-22f32.firebaseapp.com",projectId:"p2p-finance-22f32",storageBucket:"p2p-finance-22f32.firebasestorage.app",messagingSenderId:"1052058859562",appId:"1:1052058859562:web:a8842804966ccaeaecab53"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 let mode="login",currentUser=null,requests=[],unsubscribe=null;
@@ -84,11 +98,21 @@ onAuthStateChanged(auth,user=>{currentUser=user;$("authView").classList.toggle("
 function listen(){if(unsubscribe)unsubscribe();const q=query(collection(db,"loanRequests"),orderBy("createdAt","desc"));unsubscribe=onSnapshot(q,snap=>{requests=snap.docs.map(d=>({id:d.id,...d.data()}));render()},err=>{$("requestList").textContent="Could not load requests: "+err.message})}
 function money(n){return "₦"+Number(n||0).toLocaleString("en-NG")}
 function render(){let open=requests.filter(r=>r.status==="open"),mine=requests.filter(r=>r.borrowerId===currentUser?.uid);$("statOpen").textContent=open.length;$("statMine").textContent=mine.length;
-$("requestList").innerHTML=open.length?open.map(r=>`<div class="request"><div><strong>${esc(r.name||"Member")}</strong><small>${esc(r.purpose||"No purpose provided")} · ${esc(r.duration||"")}</small><div style="margin-top:7px"><span class="pill">Open</span></div></div><div class="amount">${money(r.amount)}</div></div>`).join(""):'<div class="empty">No open requests yet. New requests will appear here.</div>';
+$("requestList").innerHTML=open.length?open.map(r=>`<div class="request"><div><strong>${esc(r.name||"Member")}</strong><small>${esc(r.purpose||"No purpose provided")} · ${esc(r.duration||"")}</small><div style="margin-top:7px"><span class="pill">Open</span> ${r.borrowerId===currentUser?.uid?'<button class="ghost" data-delete="'+r.id+'" style="padding:5px 9px;margin-left:5px;font-size:11px">Delete request</button>':''}</div></div><div class="amount">${money(r.amount)}</div></div>`).join(""):'<div class="empty">No open requests yet. New requests will appear here.</div>';
+$("requestList").querySelectorAll("[data-delete]").forEach(btn=>btn.addEventListener("click",()=>deleteRequest(btn.dataset.delete)));
 $("myActivity").innerHTML=mine.length?mine.map(r=>`<div class="request"><div><strong>${money(r.amount)} requested</strong><small>${esc(r.purpose||"")} · ${esc(r.duration||"")}</small></div><span class="pill">${esc(r.status||"open")}</span></div>`).join(""):'<div class="empty">You have not published a request yet.</div>'}
+async function deleteRequest(id){if(!confirm("Delete this open loan request?"))return;try{await deleteDoc(doc(db,"loanRequests",id));message("requestMessage","Request deleted.")}catch(e){message("requestMessage","Could not delete request: "+e.message)}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 $("submitRequest").onclick=async()=>{try{let amount=Number($("loanAmount").value),repay=Number($("loanRepay").value),purpose=$("loanPurpose").value.trim(),duration=$("loanDuration").value;if(!amount||amount<1000)throw Error("Enter an amount of at least ₦1,000.");if(!repay||repay<amount)throw Error("Repayment amount must be at least the requested amount.");if(!purpose)throw Error("Enter the purpose of the request.");await addDoc(collection(db,"loanRequests"),{borrowerId:currentUser.uid,name:currentUser.displayName||currentUser.email,amount,repay,duration,purpose,status:"open",createdAt:serverTimestamp()});$("loanAmount").value="";$("loanRepay").value="";$("loanPurpose").value="";message("requestMessage","Your request has been published.");}catch(e){message("requestMessage",e.message)}};
 $("jumpRequests").onclick=()=>$("marketSection").scrollIntoView({behavior:"smooth"});$("jumpCreate").onclick=()=>$("createSection").scrollIntoView({behavior:"smooth"});
-$("navMarket").onclick=()=>{$("marketSection").classList.remove("hidden");$("activitySection").classList.add("hidden")};$("navCreate").onclick=()=>$("createSection").scrollIntoView({behavior:"smooth"});$("navActivity").onclick=()=>{$("activitySection").classList.remove("hidden");$("marketSection").classList.add("hidden")};
+$("navMarket").onclick=()=>{$("marketSection").classList.remove("hidden");$("activitySection").classList.add("hidden");$("accountSection").classList.add("hidden")};
+$("navCreate").onclick=()=>$("createSection").scrollIntoView({behavior:"smooth"});
+$("navActivity").onclick=()=>{$("activitySection").classList.remove("hidden");$("marketSection").classList.add("hidden");$("accountSection").classList.add("hidden")};
+$("navAccount").onclick=()=>{$("accountSection").classList.remove("hidden");$("marketSection").classList.add("hidden");$("activitySection").classList.add("hidden");$("accountSection").scrollIntoView({behavior:"smooth"})};
+let selectedMode="borrower";
+function applyMode(m){selectedMode=m;let borrower=m==="borrower";$("modePill").textContent=borrower?"Borrower mode":"Lender mode";$("modeDescription").textContent=borrower?"Borrower mode: create and manage your own loan requests.":"Lender mode: browse open requests. Creating loan requests is hidden in this mode."; $("createSection").classList.toggle("hidden",!borrower);$("borrowerMode").className=borrower?"":"secondary";$("lenderMode").className=borrower?"secondary":""}
+$("borrowerMode").onclick=()=>applyMode("borrower");$("lenderMode").onclick=()=>applyMode("lender");
+$("saveDemoAccount").onclick=()=>{let n=$("demoAccountName").value.trim(),b=$("demoBank").value,a=$("demoAccountNumber").value.trim();if(!n||!b||!/^\d{10}$/.test(a)){message("accountMessage","Enter sample details only: a name, bank and 10-digit fictional number.");return}message("accountMessage","Preview details shown. They are not sent to Firebase or used for payments.")};
+applyMode("borrower");
 </script>
 </body></html>
